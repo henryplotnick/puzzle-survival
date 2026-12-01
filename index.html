@@ -59,7 +59,6 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-off
 .orderhead[aria-expanded="true"] .chev{transform:rotate(180deg)}
 #orderbody,#setbody{display:flex;flex-direction:column;gap:10px}#orderbody[hidden],#setbody[hidden]{display:none}
 #setbody .ordernote{padding:0 4px}
-#ahead{font-size:13px;color:var(--muted)}
 #orderbody .ordernote{padding:0 4px}
 .ordergo{border-top:1px solid var(--line)}
 .orderfrom.sub{border-top:0;padding-top:0}
@@ -208,7 +207,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-off
   </div>
   <div class="status" id="status" aria-live="polite"></div>
   <div class="nextrow"><span id="stepper" hidden><button class="btn step" id="sback" aria-label="Step back">&#9664;</button><button class="btn step" id="sfwd" aria-label="Step forward">&#9654;</button></span><button class="btn pri" id="next" hidden>Next puzzle</button></div>
-  <div class="foot"><button class="tool" id="flip" aria-pressed="false">Flip board</button><span id="ahead" aria-live="off"></span><button class="link" id="quit">End run</button></div>
+  <div class="foot"><button class="tool" id="flip" aria-pressed="false">Flip board</button><button class="link" id="quit">End run</button></div>
 </main>
 
 <main id="end" class="screen">
@@ -587,7 +586,7 @@ function fill(r){
   pick(r, r.picked).then(function(pz){
     r.filling = false; r.fails = 0;
     if (pz) { r.picked++; r.buf.push(pz); } else r.done = true;
-    aheadNote(r);
+   
     if (r.waiter) { var w = r.waiter; r.waiter = null; w(); }
     fill(r);
   }).catch(function(){
@@ -596,19 +595,15 @@ function fill(r){
     clearTimeout(r.again); r.again = setTimeout(function(){ fill(r); }, Math.min(6000, 800 * r.fails));
   });
 }
-function aheadNote(r){
-  if (run !== r) return;
-  $('ahead').textContent = r.queue ? '' : r.buf.length + ' loaded ahead';
-}
 window.addEventListener('online', function(){ if (run && !run.over) { run.fails = 0; fill(run); } });
 function nextPuzzle(){
   var r = run;
   locked = true; $('next').hidden = true;
   if (r.queue) {
     if (!r.queue.length) r.queue = stillNeeded(r);            /* next pass: only the ones not yet solved enough times */
-    var q = r.queue.shift(); aheadNote(r); return q ? begin(q) : endRun();
+    var q = r.queue.shift(); return q ? begin(q) : endRun();
   }
-  if (r.buf.length) { begin(r.buf.shift()); aheadNote(r); fill(r); return; }
+  if (r.buf.length) { begin(r.buf.shift()); fill(r); return; }
   if (r.done) return endRun();
   var slow = setTimeout(function(){ if (run === r && !r.over && r.waiter && !r.fails) setStatus('Loading…', ''); }, 300);
   r.waiter = function(){ clearTimeout(slow); if (run === r && !r.over) nextPuzzle(); };
