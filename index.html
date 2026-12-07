@@ -348,7 +348,7 @@ function rnd(n){ return Math.floor(Math.random() * n); }
 
 var LABEL = {mate:'Checkmate',mateIn1:'Mate in 1',mateIn2:'Mate in 2',mateIn3:'Mate in 3',mateIn4:'Mate in 4',mateIn5:'Mate in 5+',
   attackingF2F7:'Attacking f2 / f7',xRayAttack:'X-ray attack',oneMove:'One move',short:'Short (2 moves)',long:'Long (3 moves)',veryLong:'Very long (4+)',
-  master:'Master games',superGM:'Super GM games',masterVsMaster:'Master vs master',anastasiaMate:"Anastasia's mate",bodenMate:"Boden's mate",pillsburysMate:"Pillsbury's mate",
+  longRange:'Long range 5+',edgeToEdge:'Edge to edge',master:'Master games',superGM:'Super GM games',masterVsMaster:'Master vs master',anastasiaMate:"Anastasia's mate",bodenMate:"Boden's mate",pillsburysMate:"Pillsbury's mate",
   morphysMate:"Morphy's mate",swallowstailMate:"Swallow's tail mate",capturingDefender:'Capture the defender',advantage:'Win an advantage',
   crushing:'Crushing win',equality:'Hold equality',underPromotion:'Underpromotion',queenRookEndgame:'Queen and rook endgame'};
 function label(t){
@@ -360,6 +360,7 @@ function label(t){
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 var GROUPS = [
+  ['Long range', ['longRange','edgeToEdge']],
   ['Motifs', ['fork','pin','skewer','discoveredAttack','discoveredCheck','doubleCheck','hangingPiece','trappedPiece','capturingDefender','sacrifice','advancedPawn','exposedKing','kingsideAttack','queensideAttack','attackingF2F7','collinearMove']],
   ['Advanced', ['attraction','deflection','clearance','interference','intermezzo','quietMove','defensiveMove','xRayAttack','zugzwang']],
   ['Mates', ['mate','mateIn1','mateIn2','mateIn3','mateIn4','mateIn5','backRankMate','smotheredMate','anastasiaMate','arabianMate','bodenMate','doubleBishopMate','dovetailMate','hookMate','killBoxMate','vukovicMate','operaMate','pillsburysMate','morphysMate','epauletteMate','cornerMate','swallowstailMate','blindSwineMate','balestraMate','triangleMate']],
@@ -862,7 +863,7 @@ function endRun(){
 }
 
 renderHome();
-fetch('manifest.json').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(m){
+fetch('manifest.json?v=3').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(m){
   M = m; THEMES = m.themes; renderHome();
   fetch('m/index.json?v=2').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(mo){ MO = mo; renderHome(); }).catch(function(){});
   $('dbnote').textContent = 'All ' + m.n.toLocaleString() + ' puzzles from the ' + m.date + ' database file.';
