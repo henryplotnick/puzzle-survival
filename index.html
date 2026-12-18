@@ -74,6 +74,18 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-off
 .orderslide label b{color:var(--ink);font-weight:600}
 .orderslide input{width:100%;min-height:40px;margin:0;accent-color:var(--accent)}
 .ordernote{margin:0;font-size:13px;color:var(--muted)}
+.timerow{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px 8px 8px 18px}
+.timerow label{font-family:var(--display);font-weight:800;font-size:19px}
+.timerow select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-weight:600;padding:0 10px}
+.timerow.on{border-color:var(--accent)}
+.clock{display:flex;align-items:center;gap:10px;padding:0 16px 10px}
+.clock[hidden]{display:none}
+.clock .track{flex:1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.clock .track i{display:block;height:100%;background:var(--accent);transform-origin:left center}
+.clock.low .track i{background:var(--bad)}
+.clock.low span{color:var(--bad)}
+.clock span{font-family:var(--display);font-weight:800;font-size:18px;font-variant-numeric:tabular-nums;min-width:3.2ch;text-align:right}
+#game.timed .boardwrap{max-width:min(100%,calc(100dvh - 230px))}
 .group h2{font-size:12px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
 .chips{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .chip{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;min-height:48px;
@@ -167,7 +179,11 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-off
 
 <main id="home" class="screen on">
   <h1>Puzzle Survival</h1>
-  <p class="lede">Puzzles start easy and get harder. Three wrong moves ends the run. No clock.</p>
+  <p class="lede" id="lede">Puzzles start easy and get harder. Three wrong moves ends the run.</p>
+  <div class="timerow"><label for="settime">Time per puzzle</label><select id="settime">
+    <option value="0">No clock</option><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option>
+    <option value="20">20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">1 minute</option>
+    <option value="90">90 seconds</option><option value="120">2 minutes</option><option value="180">3 minutes</option></select></div>
   <button class="mixed" id="mixed"><div><b>Mixed themes</b><span id="mixedsub"></span></div><div class="go">&rarr;</div></button>
   <section class="order" id="ordercard" hidden>
     <button class="orderhead" id="ordertoggle" aria-expanded="false" aria-controls="orderbody"><div><b>Game order</b><span>Puzzles in the order they came up in their games</span></div><div class="go chev" aria-hidden="true">&#9662;</div></button>
@@ -200,6 +216,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-off
     <div class="strikes" id="strikes" aria-label="Strikes"></div>
     <div class="score num" id="score" aria-label="Solved">0</div>
   </div>
+  <div class="clock" id="clock" hidden><div class="track"><i id="clockfill"></i></div><span id="clocktxt"></span></div>
   <div class="boardwrap">
     <div id="board"></div>
     <svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
@@ -382,7 +399,7 @@ function show(id){
   window.scrollTo(0,0);
 }
 function renderHome(){
-  $('mixedsub').textContent = (M ? M.n.toLocaleString() + ' puzzles' : 'Loading puzzles\u2026') + (best.mix ? ' · best ' + best.mix : '');
+  $('mixedsub').textContent = (M ? M.n.toLocaleString() + ' puzzles' : 'Loading puzzles\u2026') + (best[bk('mix')] ? ' · best ' + best[bk('mix')] : '');
   $('ordercard').hidden = !MO;
   if (MO) {
     $('ordermove').min = $('everymove').min = MO.min; $('ordermove').max = $('everymove').max = MO.max;
@@ -393,7 +410,7 @@ function renderHome(){
   var seen = {}, html = '';
   function chip(t){
     seen[t] = 1;
-    return '<button class="chip" data-t="' + t + '"><span>' + label(t) + '</span>' + (best[t] ? '<span class="best">' + best[t] + '</span>' : '') + '</button>';
+    return '<button class="chip" data-t="' + t + '"><span>' + label(t) + '</span>' + (best[bk(t)] ? '<span class="best">' + best[bk(t)] + '</span>' : '') + '</button>';
   }
   GROUPS.forEach(function(g){
     var have = g[1].filter(function(t){ return THEMES.indexOf(t) >= 0; });
@@ -415,13 +432,13 @@ function eloAt(m, i){
   return Math.round((q[a] + (q[b] - q[a]) * (x - a)) / 5) * 5;
 }
 function orderSub(){
-  var m = startMove(), per = perMove(), b = best['order-' + m + '-' + per];
+  var m = startMove(), per = perMove(), b = best[bk('order-' + m + '-' + per)];
   $('ordersub').textContent = per + (per === 1 ? ' random puzzle' : ' random puzzles') + ' per move, from move ' + m + (b ? ' · best ' + b : '');
   /* Every puzzle: its own move number, and a slider over that move's puzzles (easiest first) */
   var em = nextMove(startMove('everymove')) || MO.max, n = MO.counts[em] || 1, sl = $('everyat'), place = placeIn(em);
   if (sl.dataset.m !== String(em)) { sl.dataset.m = em; sl.max = n; sl.value = Math.min(place + 1, n); everyTouched = false; }
   var at = Math.max(1, Math.min(n, parseInt(sl.value, 10) || 1)), elo = eloAt(em, at - 1), done = !everyTouched && place >= n, nx = done ? orderNorm({m:em, i:place}) : null;
-  $('everysub').textContent = (done ? 'Move ' + em + ' finished' + (nx ? ' · continues at move ' + nx.m : '') : 'Easiest first · move ' + em + ', puzzle ' + at.toLocaleString() + ' of ' + n.toLocaleString()) + (best.every ? ' · best ' + best.every : '');
+  $('everysub').textContent = (done ? 'Move ' + em + ' finished' + (nx ? ' · continues at move ' + nx.m : '') : 'Easiest first · move ' + em + ', puzzle ' + at.toLocaleString() + ' of ' + n.toLocaleString()) + (best[bk('every')] ? ' · best ' + best[bk('every')] : '');
   $('everyatl').innerHTML = 'Start at puzzle <b>' + at.toLocaleString() + '</b> of ' + n.toLocaleString() + (elo ? ' · about <b>' + elo + '</b> Elo' : '');
 }
 function rememberStart(m){
@@ -438,19 +455,31 @@ function goEvery(){
   var sl = $('everyat'), em = +sl.dataset.m; $('everymove').value = em;
   startRun('every', null, everyTouched ? {m:em, i:Math.max(0, (parseInt(sl.value, 10) || 1) - 1)} : {m:em, i:placeIn(em)});
 }
-var retryTimes = 2, aheadN = 10;
+var retryTimes = 2, aheadN = 10, timeSecs = 0;
 try { var sv = JSON.parse(localStorage.getItem('survival-settings') || '{}') || {};
   if (sv.retry >= 0 && sv.retry <= 5) retryTimes = Math.floor(sv.retry);
-  if (sv.ahead >= 1 && sv.ahead <= 50) aheadN = Math.floor(sv.ahead); } catch(e) {}
+  if (sv.ahead >= 1 && sv.ahead <= 50) aheadN = Math.floor(sv.ahead);
+  if (sv.time >= 0 && sv.time <= 600) timeSecs = Math.floor(sv.time); } catch(e) {}
 function setSub(){ $('setsub').textContent = (retryTimes ? 'Solve each miss ' + (retryTimes === 1 ? 'once' : retryTimes === 2 ? 'twice' : retryTimes + ' times') : 'Replays off') + ' · ' + aheadN + ' loaded ahead'; }
 function readSettings(){
   var a = parseInt($('setretry').value, 10), b = parseInt($('setahead').value, 10);
   if (a >= 0) retryTimes = Math.min(5, a);
   if (b >= 1) aheadN = Math.min(50, b);
-  try { localStorage.setItem('survival-settings', JSON.stringify({retry:retryTimes, ahead:aheadN})); } catch(e) {}
+  try { localStorage.setItem('survival-settings', JSON.stringify({retry:retryTimes, ahead:aheadN, time:timeSecs})); } catch(e) {}
   setSub();
 }
 $('setretry').value = retryTimes; $('setahead').value = aheadN; setSub();
+/* best scores are kept separately for each timer setting */
+function bk(k){ return timeSecs ? k + '@' + timeSecs + 's' : k; }
+function timeName(s){ return s >= 60 && s % 60 === 0 ? (s / 60) + (s === 60 ? ' minute' : ' minutes') : s + ' seconds'; }
+function syncTime(){
+  if (!$('settime').querySelector('option[value="' + timeSecs + '"]')) { var o = document.createElement('option'); o.value = timeSecs; o.textContent = timeName(timeSecs); $('settime').appendChild(o); }
+  $('settime').value = timeSecs;
+  $('settime').parentNode.classList.toggle('on', timeSecs > 0);
+  $('lede').textContent = 'Puzzles start easy and get harder. Three wrong moves ends the run' + (timeSecs ? ', and running out of time counts as a wrong move.' : '. No clock.');
+}
+syncTime();
+$('settime').addEventListener('change', function(){ timeSecs = parseInt(this.value, 10) || 0; readSettings(); syncTime(); renderHome(); });
 $('setretry').addEventListener('input', readSettings); $('setahead').addEventListener('input', readSettings);
 $('setretry').addEventListener('change', function(){ this.value = retryTimes; }); $('setahead').addEventListener('change', function(){ this.value = aheadN; });
 $('settoggle').addEventListener('click', function(){
@@ -512,6 +541,9 @@ function startRun(theme, missed, from, need){
     run.pool = missed.slice(); run.need = {}; run.times = retryTimes; run.total = missed.length * retryTimes;
     missed.forEach(function(p){ run.need[p.id] = need && need[p.id] > 0 ? need[p.id] : retryTimes; });
   }
+  run.secs = missed ? 0 : timeSecs;                       /* retry rounds have no clock */
+  if (run.secs) run.key = run.key + '@' + run.secs + 's';
+  stopClock(); $('clock').hidden = !run.secs; $('game').classList.toggle('timed', !!run.secs);
   $('gtheme').textContent = label(theme) + (missed ? ' · retry' : '');
   $('grating').textContent = ''; $('board').innerHTML = ''; $('arrows').innerHTML = '';
   setStatus('', '');
@@ -610,6 +642,30 @@ function nextPuzzle(){
   r.waiter = function(){ clearTimeout(slow); if (run === r && !r.over) nextPuzzle(); };
   fill(r);
 }
+var clockEnd = 0, clockRaf = 0;
+function stopClock(){ cancelAnimationFrame(clockRaf); clockRaf = 0; clockEnd = 0; }
+function startClock(){
+  stopClock(); if (!run.secs) return;
+  clockEnd = performance.now() + run.secs * 1000;
+  (function tick(){
+    var left = Math.max(0, clockEnd - performance.now()), f = left / (run.secs * 1000);
+    $('clockfill').style.transform = 'scaleX(' + f + ')';
+    $('clocktxt').textContent = Math.ceil(left / 1000);
+    $('clock').classList.toggle('low', f <= 0.25);
+    if (left <= 0) { clockRaf = 0; return timeUp(); }
+    clockRaf = requestAnimationFrame(tick);
+  })();
+}
+function timeUp(){
+  if (!run || run.over || !cur || rev) return;
+  clearTimeout(timer); clockEnd = 0;
+  $('promo').classList.remove('on'); pending = null; sel = null; dests = [];
+  if (cur.i % 2 === 1) cur.i++;                            /* the opponent's reply was still due: skip to your next move */
+  locked = true; run.strikes++; run.log.push({p:cur.p, ok:false}); hud(); keepPlace();
+  marks = {}; draw();
+  setStatus('Out of time', 'bad');
+  timer = setTimeout(function(){ reveal(false); }, 650);
+}
 function begin(p){
   run.used[p.id] = 1; run.n++;
   cur = {p:p, i:0};
@@ -623,6 +679,7 @@ function begin(p){
   setStatus('<span class="side ' + orient + '"></span>' + (orient === 'w' ? 'White' : 'Black') + ' to move', '');
   draw(); if (last) slide(last[0], last[1]);
   locked = false;
+  startClock();
 }
 function hud(){
   $('score').textContent = run.score;
@@ -790,19 +847,21 @@ function play(from, to, promo, slid){
 }
 function keepPlace(){ if (!run.review && run.theme === 'every' && cur.p.pos) saveOrder({m:cur.p.pos.m, i:cur.p.pos.i + 1}); }
 function solved(){
-  locked = true; run.score++; run.log.push({p:cur.p, ok:true}); hud(); keepPlace();
+  stopClock(); locked = true; run.score++; run.log.push({p:cur.p, ok:true}); hud(); keepPlace();
   if (run.review && run.need[cur.p.id] > 0) run.need[cur.p.id]--;
   marks = {}; marks[last[1]] = 'ok'; draw();
   setStatus('Solved', 'good');
   timer = setTimeout(nextPuzzle, 550);
 }
 function failed(from, to, want){
-  locked = true; if (!run.review) run.strikes++; run.log.push({p:cur.p, ok:false}); hud(); keepPlace();
+  stopClock(); locked = true; if (!run.review) run.strikes++; run.log.push({p:cur.p, ok:false}); hud(); keepPlace();
   if (run.review) run.need[cur.p.id]++;          /* a miss on a retry adds one more solve for that puzzle */
   marks = {}; marks[to] = 'no'; draw();
   setStatus('Wrong move', 'bad');
-  timer = setTimeout(function(){
-    game.undo();
+  timer = setTimeout(function(){ reveal(true); }, 650);
+}
+function reveal(undo){
+    if (undo) game.undo();
     /* build every position of the solution so it can be stepped through */
     var p = cur.p, g2 = new Chess(p.fen + ' 0 1');
     var frames = [{fen:g2.fen(), last:p.lm ? [p.lm.slice(0,2), p.lm.slice(2,4)] : null}];
@@ -816,7 +875,6 @@ function failed(from, to, want){
     var nx = $('next');
     nx.textContent = (!run.review && run.strikes >= STRIKES) ? 'See results' : 'Next puzzle';
     nx.hidden = false;
-  }, 650);
 }
 var rev = null;
 function showFrame(k, anim){
@@ -839,11 +897,11 @@ document.addEventListener('keydown', function(e){
   else if (e.key === 'ArrowDown' || e.key === 'End') { e.preventDefault(); showFrame(rev.frames.length - 1, false); }
 });
 function endRun(){
-  rev = null; $('stepper').hidden = true; run.over = true;
+  stopClock(); rev = null; $('stepper').hidden = true; run.over = true;
   locked = true; $('next').hidden = true;
   var prev = best[run.key] || 0, isBest = !run.review && run.score > prev;
   if (isBest) { best[run.key] = run.score; saveBest(); }
-  $('etheme').textContent = label(run.theme) + (run.theme === 'order' ? ' from move ' + run.start + ' · ' + run.per + ' per move' : run.theme === 'every' ? ' from move ' + run.start : '') + (run.review ? ' · retry' : '');
+  $('etheme').textContent = label(run.theme) + (run.theme === 'order' ? ' from move ' + run.start + ' · ' + run.per + ' per move' : run.theme === 'every' ? ' from move ' + run.start : '') + (run.secs ? ' · ' + timeName(run.secs) + ' each' : '') + (run.review ? ' · retry' : '');
   $('ebig').textContent = run.score;
   var left = run.review ? solvesLeft(run) : 0, nPool = run.review ? run.pool.length : 0;
   $('esub').innerHTML = run.review ? (left ? (run.score === 1 ? 'retry' : 'retries') + ' solved \u00b7 ' + left + (left === 1 ? ' solve' : ' solves') + ' still to go' :
