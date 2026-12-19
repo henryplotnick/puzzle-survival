@@ -544,6 +544,7 @@ function startRun(theme, missed, from, need){
   run.secs = missed ? 0 : timeSecs;                       /* retry rounds have no clock */
   if (run.secs) run.key = run.key + '@' + run.secs + 's';
   stopClock(); $('clock').hidden = !run.secs; $('game').classList.toggle('timed', !!run.secs);
+  if (!run.secs) ensureEngine().catch(function(){});
   $('gtheme').textContent = label(theme) + (missed ? ' · retry' : '');
   $('grating').textContent = ''; $('board').innerHTML = ''; $('arrows').innerHTML = '';
   setStatus('', '');
@@ -641,6 +642,50 @@ function nextPuzzle(){
   var slow = setTimeout(function(){ if (run === r && !r.over && r.waiter && !r.fails) setStatus('Loading…', ''); }, 300);
   r.waiter = function(){ clearTimeout(slow); if (run === r && !r.over) nextPuzzle(); };
   fill(r);
+}
+/* ---------- engine (untimed runs): best reply to a wrong move ---------- */
+var sf = null, sfReady = null, sfJob = null, sfGen = 0;
+function ensureEngine(){
+  if (sfReady) return sfReady;
+  sfReady = new Promise(function(res, rej){
+    try { sf = new Worker('engine/stockfish-18-lite-single.js'); } catch(e) { sfReady = null; return rej(e); }
+    sf.onmessage = function(e){
+      var line = typeof e.data === 'string' ? e.data : '';
+      if (line === 'uciok') { sf.postMessage('isready'); return; }
+      if (line === 'readyok' && !sf.ok) { sf.ok = true; return res(); }
+      if (!sfJob) return;
+      if (line.indexOf('info ') === 0 && line.indexOf(' pv ') > 0) {
+        var m = line.match(/ score (cp|mate) (-?\d+)/), pv = line.split(' pv ')[1];
+        if (m && pv) sfJob.info = {kind:m[1], v:+m[2], pv:pv.trim().split(' ')};
+      } else if (line.indexOf('bestmove') === 0) {
+        var j = sfJob; sfJob = null;
+        if (j.gen === sfGen) j.done(j.info && j.info.pv[0] === line.split(' ')[1] ? j.info : {kind:'cp', v:0, pv:[line.split(' ')[1]]});
+      }
+    };
+    sf.onerror = function(){ sfReady = null; sf = null; rej(new Error('engine failed')); };
+    sf.postMessage('uci');
+  });
+  sfReady.catch(function(){});
+  return sfReady;
+}
+function analyse(fen, ms){
+  return ensureEngine().then(function(){
+    return new Promise(function(res){
+      if (sfJob) sf.postMessage('stop');
+      sfGen++; sfJob = {gen:sfGen, done:res, info:null};
+      sf.postMessage('position fen ' + fen);
+      sf.postMessage('go movetime ' + ms);
+    });
+  });
+}
+function withTimeout(pr, ms){ return Promise.race([pr, new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('timeout')); }, ms); })]); }
+function evalText(info, mover){
+  var them = mover, you = mover === 'White' ? 'Black' : 'White';
+  if (info.kind === 'mate') return info.v > 0 ? them + ' mates in ' + info.v : 'You can still mate in ' + (-info.v) + ', but the puzzle move is stronger';
+  var cp = info.v / 100;
+  if (cp >= 0.5) return them + ' is better by ' + cp.toFixed(1);
+  if (cp > -0.5) return 'About equal';
+  return 'You are still better by ' + (-cp).toFixed(1) + ', but the puzzle move is stronger';
 }
 var clockEnd = 0, clockRaf = 0;
 function stopClock(){ cancelAnimationFrame(clockRaf); clockRaf = 0; clockEnd = 0; }
@@ -858,7 +903,35 @@ function failed(from, to, want){
   if (run.review) run.need[cur.p.id]++;          /* a miss on a retry adds one more solve for that puzzle */
   marks = {}; marks[to] = 'no'; draw();
   setStatus('Wrong move', 'bad');
-  timer = setTimeout(function(){ reveal(true); }, 650);
+  if (run.secs || game.isGameOver()) { timer = setTimeout(function(){ reveal(true); }, 650); return; }
+  refute(from, to);
+}
+function refute(from, to){
+  var r = run, tok = cur, fen = game.fen(), mover = game.turn() === 'w' ? 'White' : 'Black', t0 = Date.now();
+  function live(){ return run === r && cur === tok && !r.over; }
+  withTimeout(analyse(fen, 900), 6000).then(function(info){
+    if (!live()) return;
+    timer = setTimeout(function(){
+      if (!live()) return;
+      var m;
+      try { m = apply(info.pv[0]); } catch(e) { return reveal(true); }
+      marks = {}; marks[to] = 'no'; draw(); slide(m.from, m.to);
+      var more = [], g3 = new Chess(game.fen());
+      for (var k = 1; k < Math.min(info.pv.length, 5); k++) {
+        try { more.push(g3.move({from:info.pv[k].slice(0,2), to:info.pv[k].slice(2,4), promotion:info.pv[k][4]}).san); } catch(e) { break; }
+      }
+      setStatus('Best reply: ' + m.san + '<small>' + evalText(info, mover) + (more.length ? ' \u00b7 ' + m.san + ' ' + more.join(' ') : '') + '</small>', 'bad');
+      timer = setTimeout(function(){
+        if (!live()) return;
+        game.undo(); last = [from, to]; marks = {}; marks[to] = 'no'; draw(); slide(m.to, m.from);      /* their reply goes back */
+        timer = setTimeout(function(){
+          if (!live()) return;
+          game.undo(); last = tok.p.lm && cur.i === 0 ? [tok.p.lm.slice(0,2), tok.p.lm.slice(2,4)] : null; marks = {}; draw(); slide(to, from);   /* then yours */
+          timer = setTimeout(function(){ if (live()) reveal(false); }, 450);
+        }, 450);
+      }, 2200);
+    }, Math.max(0, 500 - (Date.now() - t0)));
+  }).catch(function(){ if (live()) reveal(true); });
 }
 function reveal(undo){
     if (undo) game.undo();

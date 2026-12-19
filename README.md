@@ -27,4 +27,6 @@ Note that the build script deletes and recreates its output folder, so point it 
 
 ## Credits
 
+After a wrong move in an untimed run, the best reply comes from Stockfish 18 (see `engine/`, GPLv3).
+
 Chess rules by [chess.js](https://github.com/jhlywa/chess.js). Piece set by Colin M.L. Burnett.
